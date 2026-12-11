@@ -6,7 +6,11 @@ import { localConnection } from './connection.mjs';
 export async function createMySqlPool(environment = process.env, {adminSecret = null} = {}) {
   const local = localConnection(environment, 'TEST_MYSQL_URL', ['mysql:']);
   const limits = {connectionLimit:4, maxIdle:4, idleTimeout:30000, queueLimit:20, connectTimeout:10000, timezone:'Z', multipleStatements:false};
-  if (local) return mysql.createPool({...limits,host:local.hostname,port:Number(local.port || 3306),user:decodeURIComponent(local.username),password:decodeURIComponent(local.password),database:local.pathname.slice(1)});
+  if (local) {
+    const caPath = environment.TEST_MYSQL_CA_FILE;
+    const ssl = caPath ? {ca:await readFile(caPath,'utf8'),rejectUnauthorized:true} : undefined;
+    return mysql.createPool({...limits,host:local.hostname,port:Number(local.port || 3306),user:decodeURIComponent(local.username),password:decodeURIComponent(local.password),database:local.pathname.slice(1),ssl});
+  }
   const {DB_HOST:host,AWS_REGION:region}=environment, user=adminSecret?.username ?? environment.DB_USER;
   if (!host || !region || !user) throw Error('missing_database_configuration');
   const port=Number(environment.DB_PORT || 3306),ca=await readFile(new URL('./certs/rds-ca-bundle.crt',import.meta.url),'utf8');

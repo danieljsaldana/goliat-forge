@@ -100,9 +100,14 @@ jobs:
             docker logs --tail 60 forge-mongodb
             exit 1
           fi
+      - name: Trust the disposable MySQL service certificate
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: docker cp "$MYSQL_CONTAINER:/var/lib/mysql/ca.pem" "$RUNNER_TEMP/forge-mysql-ca.pem"
       - name: PostgreSQL, MySQL and MongoDB data contracts
         env:
           TEST_DATABASE_URL: postgresql://forge:local-integration-test@127.0.0.1:5432/forge_integration_test
+          TEST_MYSQL_CA_FILE: ${{ runner.temp }}/forge-mysql-ca.pem
           TEST_MYSQL_URL: mysql://root:local-integration-test@127.0.0.1:3306/forge_integration_test
           TEST_MONGODB_URL: mongodb://forge:local-integration-test@127.0.0.1:27017/forge_integration_test?authSource=admin&replicaSet=rs0&directConnection=true
         run: npm run test:integration
