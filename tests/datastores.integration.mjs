@@ -26,6 +26,10 @@ test('MySQL: persistence, retries, owner isolation, outbox and separate SQL priv
  const url=new URL(process.env.TEST_MYSQL_URL),database=url.pathname.slice(1);assert.match(database,/_test$/);
  const env={...process.env,NODE_ENV:'test'},admin=await createMySqlPool(env),pools=[];
  try{
+  if(env.TEST_MYSQL_CA_FILE){
+   const [[tls]]=await admin.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
+   assert.ok(tls.Value,'MySQL must negotiate TLS with the test CA');
+  }
   for(const name of ['activities','outbox','requests'])await admin.query('DROP TABLE IF EXISTS '+name);
   await migrateMySql(admin,{iam:false,database});await migrateMySql(admin,{iam:false,database});
   const password=randomUUID().replaceAll('-','');
