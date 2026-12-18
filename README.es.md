@@ -94,6 +94,20 @@ Abre **http://127.0.0.1:8768/**. Incluye ES/EN, diagramas interactivos de arquit
 
 Repositorio: https://github.com/danieljsaldana/goliat-forge. Pages utiliza `GITHUB_REPOSITORY` para enlazar el GitHub y la web reales. El contador no inventa estrellas. El workflow diario publica solo JSON; la página visible revalida al volver a la pestaña y cada minuto, sin build diaria. Sponsor es el último enlace del footer.
 
+### Tarjetas para redes e iconos
+
+Edita `site/assets/social-card.svg` para español, `social-card-en.svg` para inglés y `favicon.svg` para los iconos. Con las dependencias de Node instaladas, genera los PNG y sincroniza los índices y diagramas antes de publicar.
+
+```sh
+npx playwright install chromium
+node scripts/render_brand.mjs
+node scripts/render_diagrams.mjs
+npm run site
+python3 scripts/check_site.py
+```
+
+Incluye en el mismo commit los SVG, las dos tarjetas de 1200 × 630, `favicon-32.png`, `apple-touch-icon.png` de 180 × 180 y los HTML generados de `site/`. Pages publica los PNG guardados. Las URLs de cada imagen incluyen su hash para renovar la caché.
+
 ## Verificar y operar
 
 ```sh

@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'dist'
@@ -86,12 +86,13 @@ def markdown(text,source,current):
     if listed:output.append('</ul>')
     return '\n'.join(output)
 
-def document(title,body,path,language='es'):
+def document(title,body,path,preview,language='es'):
     path.parent.mkdir(parents=True,exist_ok=True)
     base=relative(OUT/'styles.css',path)
     home=relative(OUT/'index.html',path)
     script=relative(OUT/'doc.js',path)
-    path.write_text(f'<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="author" content="Daniel J. Saldaña"><title>{escape(title)} · Goliat Forge</title><link rel="stylesheet" href="{base}"><script src="{script}" defer></script></head><body><main class="doc-main"><a href="{home}">← Goliat Forge</a>{body}</main></body></html>')
+    title=title if 'Goliat Forge' in title else title+' · Goliat Forge'
+    path.write_text(f'<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{preview(path,language,title)}<link rel="stylesheet" href="{base}"><script src="{script}" defer></script></head><body><main class="doc-main"><a href="{home}">← Goliat Forge</a>{body}</main></body></html>')
 
 def translate_html(html,language):
     values=json.loads((SITE/f'content/{language}.json').read_text())
@@ -111,9 +112,13 @@ def build():
     for filename in ['styles.css','diagram.js','lab.js','github.js','standalone.js']:
         shutil.copyfile(SITE/filename,OUT/filename)
     shutil.copytree(SITE/'assets',OUT/'assets',dirs_exist_ok=True)
-    icon_version=hashlib.sha256((OUT/'assets/icons.svg').read_bytes()).hexdigest()[:12]
+    versions={name:hashlib.sha256((OUT/'assets'/name).read_bytes()).hexdigest()[:12]
+              for name in ('icons.svg','favicon.svg','favicon-32.png','apple-touch-icon.png',
+                           'inventory.svg','nexus.svg','harbor.svg',
+                           'social-card.png','social-card-en.png')}
     def version_icons(text):
-        return re.sub(r'assets/icons[.]svg(?:[?]v=[a-f0-9]{12})?#','assets/icons.svg?v='+icon_version+'#',text)
+        return re.sub(r'assets/((?:icons|inventory|nexus|harbor|favicon)[.]svg|favicon-32[.]png|apple-touch-icon[.]png)(?:[?]v=[a-f0-9]{12})?',
+                      lambda m:'assets/'+m[1]+'?v='+versions[m[1]],text)
     shutil.copytree(SITE/'content',OUT/'content',dirs_exist_ok=True)
     shutil.copyfile(ROOT/'apps/shared/domain.mjs',OUT/'domain.mjs')
     for name in ['common','dev','prod']:
@@ -145,65 +150,83 @@ def build():
         hashes[name]=hashlib.sha256(text.encode()).hexdigest()[:12];active.remove(name);return hashes[name]
     for name in ['app.js','standalone.js']:module(name)
     stylesheet_hash=hashlib.sha256((SITE/'styles.css').read_bytes()).hexdigest()[:12]
-    social_image_hash=hashlib.sha256((OUT/'assets/social-card.png').read_bytes()).hexdigest()[:12]
     html=version_icons((SITE/'index.html').read_text()).replace('href="styles.css"',f'href="styles.css?v={stylesheet_hash}"').replace('src="app.js"',f'src="app.js?v={hashes["app.js"]}"')
     if original_repository and product.get('repository')!=original_repository:html=html.replace(original_repository,product['repository'])
     html=re.sub(r'(<span[^>]*data-version[^>]*>).*?(</span>)',lambda m:m[1]+'v'+product['version']+m[2],html)
     if valid_snapshot:
         html=html.replace('data-github-stars hidden','data-github-stars')
         html=re.sub(r'(<span data-github-count>).*?(</span>)',lambda match:match[1]+str(snapshot['count'])+match[2],html)
+    # Reuse the head from the source page for the localized site, documentation
+    # and old entry points. Crawlers see the complete preview without JavaScript.
+    start=html.index('<title>')
+    end=html.index('<link rel="stylesheet"', start)
+    template=html[start:end]
+    base_url=product['site_url'].rstrip('/')+'/'
+    def preview(path,language,title,canonical=None):
+        english=language=='en'
+        name='social-card-en.png' if english else 'social-card.png'
+        image=base_url+'assets/'+name+'?v='+versions[name]
+        description=('Deploy a CloudFront website and a private Fargate API with Terraform. Dev and Prod share ECR and WAF while keeping separate networks and databases.' if english else
+                     'Despliega una web en CloudFront y una API privada en Fargate con Terraform. Dev y Prod comparten ECR y WAF y mantienen sus propias redes y bases de datos.')
+        alt=('Goliat Forge connects shared AWS services to two isolated environments, Dev and Prod.' if english else
+             'Goliat Forge conecta los servicios compartidos de AWS con dos entornos aislados, Dev y Prod.')
+        canonical=canonical or base_url+quote(path.relative_to(OUT).as_posix())
+        values={
+            'description':description,'og:description':description,'twitter:description':description,
+            'og:title':title,'twitter:title':title,'og:url':canonical,
+            'og:locale':'en_US' if english else 'es_ES','og:locale:alternate':'es_ES' if english else 'en_US',
+            'og:image':image,'og:image:secure_url':image,'twitter:image':image,
+            'og:image:alt':alt,'twitter:image:alt':alt,
+        }
+        def meta(match):
+            if match[2] not in values:return match[0]
+            return match[1]+escape(values[match[2]],quote=True)+'"'
+        head=re.sub(r'(<meta (?:name|property)="([^"]+)" content=")[^"]*"',meta,template)
+        head=re.sub(r'<title>.*?</title>',lambda m:'<title>'+escape(title)+'</title>',head)
+        head=re.sub(r'<link rel="canonical"[^>]*>',lambda m:'<link rel="canonical" href="'+escape(canonical,quote=True)+'">',head)
+        # The English landing page already declares <base href="../">.
+        prefix='' if path==OUT/'en/index.html' else relative(OUT/'assets',path)+'/'
+        if prefix:head=head.replace('href="assets/', 'href="'+prefix)
+        return head
+
     for language in ['es','en']:
-        page=translate_html(html,language)
-        title='Goliat Forge · Modular AWS architecture' if language=='en' else 'Goliat Forge · Arquitectura modular para AWS'
-        page=re.sub(r'<title>.*?</title>','<title>'+title+'</title>',page)
-        description=('A modular AWS reference architecture with Terraform, shared platform services, isolated Dev and Prod, private workloads and configurable data engines.' if language=='en' else 'Arquitectura modular para AWS con Terraform: servicios compartidos, Dev y Prod aislados, API privada y bases de datos configurables.')
-        def meta(key,value):
-            nonlocal page
-            pattern=r'(<meta (?:name|property)="'+re.escape(key)+r'" content=")[^"]*(")'
-            page=re.sub(pattern,lambda match:match[1]+escape(value,quote=True)+match[2],page)
-        for key in ['og:title','twitter:title']:meta(key,title)
-        for key in ['description','og:description','twitter:description']:meta(key,description)
-        meta('og:locale','en_US' if language=='en' else 'es_ES')
-        meta('og:locale:alternate','es_ES' if language=='en' else 'en_US')
-        image_alt='Goliat Forge: shared AWS foundation and isolated Dev and Prod architectures' if language=='en' else 'Diagrama de Goliat Forge: plataforma AWS compartida y entornos Dev y Prod aislados con API y datos privados.'
-        for key in ['og:image:alt','twitter:image:alt']:meta(key,image_alt)
-        if product['site_url']:
-            canonical=product['site_url'].rstrip('/')+('/en/' if language=='en' else '/')
-            page=re.sub(r'<link rel="canonical"[^>]*>','',page)
-            page=page.replace('</head>','<link rel="canonical" href="'+escape(canonical,quote=True)+'"></head>')
-            meta('og:url',canonical)
-            share_image=product['site_url'].rstrip('/')+'/assets/social-card.png?v='+social_image_hash
-            for key in ['og:image','og:image:secure_url','twitter:image']:meta(key,share_image)
-        output=OUT/('en' if language=='en' else '')
-        output.mkdir(exist_ok=True);(output/'index.html').write_text(page)
+        english=language=='en'
+        title='Goliat Forge · Terraform for AWS' if english else 'Goliat Forge · Terraform para AWS'
+        path=OUT/('en/index.html' if english else 'index.html')
+        canonical=base_url+('en/' if english else '')
+        page=translate_html(html[:start]+preview(path,language,title,canonical)+html[end:],language)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(page)
     shutil.copyfile(OUT/'index.html',OUT/'index.htm')
     (OUT/'site').mkdir(exist_ok=True)
-    # Legacy entry URLs also expose previews to crawlers that do not follow meta refresh.
-    home_head=re.search(r'<head>([\s\S]*?)</head>',(OUT/'index.html').read_text()).group(1)
-    preview_head='\n'.join(re.findall(r'<meta\b[^>]*>|<title>[\s\S]*?</title>|<link rel="(?:canonical|author)"[^>]*>',home_head))
-    for suffix in ['html','htm']:(OUT/f'site/index.{suffix}').write_text('<!doctype html><html lang="es"><head>'+preview_head+'\n<meta http-equiv="refresh" content="0;url=../"></head><body><a href="../">Goliat Forge</a></body></html>')
+    for suffix in ['html','htm']:
+        path=OUT/f'site/index.{suffix}'
+        head=preview(path,'es','Goliat Forge · Terraform para AWS',base_url)
+        path.write_text('<!doctype html><html lang="es"><head><meta charset="utf-8">'+head+'<meta http-equiv="refresh" content="0;url=../"></head><body><a href="../">Goliat Forge</a></body></html>')
     (OUT/'doc.js').write_text("const u=new URL(location.href);if(u.searchParams.get('lang')==='en'&&u.pathname.includes('/docs/')&&!u.pathname.includes('/modules/')&&!u.pathname.endsWith('.en.html')){u.pathname=u.pathname.replace(/\\.html$/,'.en.html');u.searchParams.delete('lang');location.replace(u);}")
     sources=[*ROOT.glob('README*.md'),*ROOT.glob('CONTRIBUTING*.md'),ROOT/'SECURITY.md',ROOT/'CODE_OF_CONDUCT.md',ROOT/'LICENSING.md',ROOT/'examples/demo/README.md',ROOT/'examples/databases/README.md',*sorted((ROOT/'docs').glob('*.md'))]
     for source in sources:
         output=target_for(source);body=markdown(source.read_text(),source,output)
-        document(source.read_text().splitlines()[0].lstrip('# '),body,output,'en' if source.name.endswith('.en.md') or source.name=='README.md' else 'es')
+        document(source.read_text().splitlines()[0].lstrip('# '),body,output,preview,'en' if source.name.endswith('.en.md') or source.name=='README.md' else 'es')
     for folder in sorted((ROOT/'modules').iterdir()):
         if not folder.is_dir():continue
         output=OUT/f'docs/modules/{folder.name}.html'
         body=markdown((folder/'README.md').read_text(),folder/'README.md',output)
         for source in sorted(folder.glob('*.tf')):body+=f'<details class="source-block" id="{slug(source.name)}"><summary>{escape(source.name)}</summary><pre><code>{escape(source.read_text())}</code></pre></details>'
-        document(folder.name,body,output)
+        document(folder.name,body,output,preview,'en')
     for folder in ['environments','examples/demo','examples/databases']:
         for source in sorted((ROOT/folder).glob('*')):
             if source.suffix not in ['.tfvars','.example']:continue
-            output=target_for(source);document(str(source.relative_to(ROOT)),'<h1>'+escape(source.name)+'</h1><pre><code>'+escape(source.read_text())+'</code></pre>',output)
+            output=target_for(source);document(str(source.relative_to(ROOT)),'<h1>'+escape(source.name)+'</h1><pre><code>'+escape(source.read_text())+'</code></pre>',output,preview,'en')
     for view in ['overview','network']:
         path=OUT/f'diagrams/{view}.html';path.parent.mkdir(exist_ok=True)
         page=version_icons((SITE/f'diagrams/{view}.html').read_text())
+        title='Goliat Forge · '+('Arquitectura de AWS' if view=='overview' else 'Red y seguridad en AWS')
+        page=page[:page.index('<title>')]+preview(path,'es',title)+page[page.index('<link rel="stylesheet"'):]
         path.write_text(page.replace('src="../standalone.js"',f'src="../standalone.js?v={hashes["standalone.js"]}"').replace('href="../styles.css"',f'href="../styles.css?v={stylesheet_hash}"'))
-    for view in ['overview','network']:
         alias=OUT/f'site/diagrams/{view}.html';alias.parent.mkdir(parents=True,exist_ok=True)
-        alias.write_text('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../../diagrams/'+view+'.html"></head><body><a href="../../diagrams/'+view+'.html">Goliat Forge · Architecture</a></body></html>')
+        head=preview(alias,'es',title,base_url+'diagrams/'+view+'.html')
+        alias.write_text('<!doctype html><html lang="es"><head><meta charset="utf-8">'+head+'<meta http-equiv="refresh" content="0;url=../../diagrams/'+view+'.html"></head><body><a href="../../diagrams/'+view+'.html">Goliat Forge · Architecture</a></body></html>')
     for name in ['LICENSE','NOTICE']:shutil.copyfile(ROOT/name,OUT/name)
     (OUT/'.nojekyll').write_text('')
     print('Goliat Forge static website: dist/ · ES/EN, source-derived documentation and standalone diagrams.')

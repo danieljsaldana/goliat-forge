@@ -94,6 +94,20 @@ Open **http://127.0.0.1:8768/**. The website includes ES/EN, two interactive arc
 
 Repository: https://github.com/danieljsaldana/goliat-forge. Pages builds derive the actual GitHub and website URLs from `GITHUB_REPOSITORY`; local builds do not invent a repository or a star count. The prepared daily stars workflow updates only public JSON. Visible pages revalidate it on tab return and every minute without a daily website build. Sponsor is the final footer link.
 
+### Social cards and icons
+
+Edit `site/assets/social-card.svg` for Spanish, `social-card-en.svg` for English and `favicon.svg` for the icons. With Node dependencies installed, render the PNGs and synchronize the indexes and diagrams before publishing.
+
+```sh
+npx playwright install chromium
+node scripts/render_brand.mjs
+node scripts/render_diagrams.mjs
+npm run site
+python3 scripts/check_site.py
+```
+
+Commit the SVGs, both 1200 × 630 cards, `favicon-32.png`, the 180 × 180 `apple-touch-icon.png` and the generated HTML under `site/` together. Pages publishes the committed PNGs. Each image URL includes its content hash for cache invalidation.
+
 ## Validation and operation
 
 ```sh
