@@ -82,6 +82,7 @@
   "family.title": "Otras piezas para tu plataforma.",
   "family.nexus": "La plataforma modular de aplicaciones para Azure.",
   "family.inventory": "Inventario, costes y visibilidad para tus recursos de Azure.",
+  "family.harbor": "Despliega tu aplicación en DigitalOcean con Terraform.",
   "closing.title": "Parte de una arquitectura clara. Construye tu solución.",
   "closing.cta": "Entender el producto",
   "footer.text": "Una arquitectura modular para construir en AWS.",
