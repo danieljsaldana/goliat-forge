@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 840" fill="none" stroke="#c9611f" stroke-opacity=".16">
+  <defs>
+    <path id="layer" d="M1700 -460 1478 -333 Q1460 -323 1460 -302 V-26 Q1460 -6 1442 4 L1132 182 Q1116 192 1100 182 L984 115 Q970 107 955 115 L600 320 Q580 331 580 353 V462 Q580 480 562 490 L0 815"/>
+    <g id="layers">
+      <use xlink:href="#layer"/>
+      <use xlink:href="#layer" y="12"/>
+      <use xlink:href="#layer" y="24"/>
+      <use xlink:href="#layer" y="36"/>
+      <use xlink:href="#layer" y="48"/>
+      <use xlink:href="#layer" y="60"/>
+      <use xlink:href="#layer" y="72"/>
+      <use xlink:href="#layer" y="84"/>
+    </g>
+  </defs>
+  <use xlink:href="#layers" x="-80" y="422"/>
+  <use xlink:href="#layers" x="-80" y="518"/>
+  <use xlink:href="#layers" x="-80" y="614"/>
+  <use xlink:href="#layers" x="-80" y="710"/>
+  <use xlink:href="#layers" x="-80" y="806"/>
+</svg>

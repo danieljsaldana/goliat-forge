@@ -25,29 +25,51 @@ const copy={
 };
 const views={
  shared:{
-  es:{scope:'01 / COMPARTIR LA BASE',title:'Se crea una vez. Lo consumen dos entornos.',description:'ECR, WAF, estado y presupuesto son comunes. Cada entorno conserva su red, aplicaciones, identidad y datos.',trace:['Plataforma','Dev + Prod']},
-  en:{scope:'01 / SHARE THE FOUNDATION',title:'Created once. Used by two environments.',description:'ECR, WAF, state and budget are shared. Each environment owns its network, applications, identity and data.',trace:['Foundation','Dev + Prod']},
+  es:{trace:['Plataforma','Dev + Prod']},
+  en:{trace:['Foundation','Dev + Prod']},
  },
  entry:{
-  es:{scope:'02 / ENTRADA WEB',title:'Una entrada pública. Cargas privadas.',description:'CloudFront y WAF protegen las webs y las APIs. La petición entra por un ALB interno y la API aplica identidad y permisos antes de consultar los datos.',trace:['HTTPS','CloudFront + WAF','ALB','API','Datos']},
-  en:{scope:'02 / WEB ENTRY',title:'Public entry. Private workloads.',description:'CloudFront and WAF protect web and API entry. Requests reach an internal ALB; the API validates identity and permissions before reading data.',trace:['HTTPS','CloudFront + WAF','ALB','API','Data']},
+  es:{scope:'Entrada web',title:'De CloudFront a la API privada.',description:'CloudFront y WAF protegen la web. Un ALB interno dirige las peticiones de la API a Fargate.',trace:['HTTPS','CloudFront + WAF','ALB','API','Datos']},
+  en:{scope:'Web entry',title:'From CloudFront to your private API.',description:'CloudFront and WAF protect the website. An internal ALB routes API requests to Fargate.',trace:['HTTPS','CloudFront + WAF','ALB','API','Data']},
  },
  events:{
-  es:{scope:'03 / EXTENSIÓN OPCIONAL',title:'Activa SQS cuando necesites trabajo asíncrono.',description:'La solicitud y su outbox se guardan juntos. SQS es regional; la app publica por PrivateLink y el worker Lambda accede a los datos desde la VPC. Está desactivado por defecto.',trace:['API + outbox','SQS','Lambda','Datos']},
-  en:{scope:'03 / OPTIONAL EXTENSION',title:'Enable SQS when you need asynchronous work.',description:'Request and outbox are committed together. SQS is regional; the app publishes through PrivateLink and the Lambda worker accesses data from the VPC. Disabled by default.',trace:['API + outbox','SQS','Lambda','Data']},
+  es:{scope:'Eventos opcionales',title:'Trabajo en segundo plano con SQS.',description:'El envío de eventos está desactivado por defecto. Al activarlo, Lambda procesa los mensajes de la cola.',trace:['API + outbox','SQS','Lambda','Datos']},
+  en:{scope:'Optional events',title:'Background jobs with SQS.',description:'Disabled by default. Enable events to let Lambda process messages from the queue.',trace:['API + outbox','SQS','Lambda','Data']},
  },
 };
-export function createHeroArchitecture({locale='es',onExplore=()=>{}}={}){
+export function createHeroArchitecture({locale='es',dictionaries={},onExplore=()=>{}}={}){
  const root=document.getElementById('hero-architecture'),state={locale,view:'shared',selected:null};
- const motion=matchMedia('(prefers-reduced-motion: reduce)');let visible=false,runTimer,pauseTimer;
+ const viewIds=Object.keys(views),motionButton=document.getElementById('hero-motion');
+ const defaultDetail={
+  scope:document.getElementById('hero-detail-scope').textContent,
+  title:document.getElementById('hero-detail-title').textContent,
+  description:document.getElementById('hero-detail-copy').textContent,
+ };
+ const motion=matchMedia('(prefers-reduced-motion: reduce)');let visible=false,paused=false,runTimer,pauseTimer;
  function stop(){clearTimeout(runTimer);clearTimeout(pauseTimer);root.classList.remove('is-tracing');}
  function animate(){
-  stop();if(!visible||document.hidden||motion.matches)return;
+  stop();if(!visible||document.hidden||motion.matches||paused)return;
   void root.offsetWidth;root.classList.add('is-tracing');
   runTimer=setTimeout(()=>{root.classList.remove('is-tracing');pauseTimer=setTimeout(animate,2500);},3000);
  }
  function render(){
-  const t=copy[state.locale],view=views[state.view][state.locale],key=state.selected?.replace(/^(dev|prod)-/,''),environment=/^(dev|prod)-/.exec(state.selected||'')?.[1],detail=key?t[key]:null;
+  const t=copy[state.locale],labels=dictionaries[state.locale],heroView=views[state.view][state.locale];
+  const view=state.view==='shared'?{
+   ...heroView,
+   scope:labels?.['hero.view.default.scope']||defaultDetail.scope,
+   title:labels?.['hero.view.default.title']||defaultDetail.title,
+   description:labels?.['hero.view.default.copy']||defaultDetail.description,
+  }:heroView;
+  const key=state.selected?.replace(/^(dev|prod)-/,''),environment=/^(dev|prod)-/.exec(state.selected||'')?.[1],detail=key?t[key]:null;
+  const spanish=state.locale==='es';
+  motionButton.toggleAttribute('data-paused',paused);
+  motionButton.title=spanish?(paused?'Reanudar animaciones':'Pausar animaciones'):(paused?'Resume animations':'Pause animations');
+  motionButton.setAttribute('aria-label',motionButton.title);
+  for(const button of root.querySelectorAll('[data-hero-step]')){
+   const next=button.dataset.heroStep==='1';
+   button.title=spanish?(next?'Vista siguiente':'Vista anterior'):(next?'Next view':'Previous view');
+   button.setAttribute('aria-label',button.title);
+  }
   root.dataset.view=state.view;root.dataset.focus=key||state.view;root.setAttribute('aria-label',t.label);
   root.querySelector('.hero-views').setAttribute('aria-label',t.view);
   for(const button of root.querySelectorAll('[data-hero-view]'))button.setAttribute('aria-pressed',String(button.dataset.heroView===state.view));
@@ -61,6 +83,12 @@ export function createHeroArchitecture({locale='es',onExplore=()=>{}}={}){
   trace.replaceChildren(...view.trace.flatMap((label,index)=>{const chip=document.createElement('span');chip.textContent=label;chip.style.setProperty('--step',index);if(!index)return [chip];const arrow=document.createElement('i');arrow.textContent='→';arrow.setAttribute('aria-hidden','true');return [arrow,chip];}));
  }
  root.addEventListener('click',event=>{
+  if(event.target.closest('#hero-motion')){paused=!paused;render();animate();return;}
+  const step=event.target.closest('[data-hero-step]');
+  if(step){
+   state.view=viewIds[(viewIds.indexOf(state.view)+Number(step.dataset.heroStep)+viewIds.length)%viewIds.length];
+   state.selected=null;render();animate();return;
+  }
   const view=event.target.closest('[data-hero-view]');
   if(view){state.view=view.dataset.heroView;state.selected=null;render();animate();return;}
   const node=event.target.closest('[data-hero-node]');

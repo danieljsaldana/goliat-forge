@@ -9,6 +9,21 @@ state.dictionaries={es,en};state.product=product||{};
 const requested=new URLSearchParams(location.search).get('lang')||(location.pathname.includes('/en/')?'en':null);
 try{state.locale=requested||localStorage.getItem('forge:language')||'es';}catch{state.locale=requested||'es';}
 if(!['es','en'].includes(state.locale)||!state.dictionaries[state.locale])state.locale='es';
+// The English export sets a base path for assets. Keep fragment links on this page.
+if(document.querySelector('base')){
+ for(const link of document.querySelectorAll('a[href^="#"]'))link.href=new URL(link.getAttribute('href'),location.href);
+}
+const navItems=Array.from(document.querySelectorAll('.main-nav a'),link=>({link,section:document.getElementById(link.hash.slice(1))}));
+let currentSection;
+function highlightSection(){
+ const current=navItems.filter(({section})=>section.getBoundingClientRect().top<=Math.max(145,innerHeight*.28)).at(-1)||navItems[0];
+ if(current===currentSection)return;
+ for(const {link} of navItems)link.removeAttribute('aria-current');
+ current.link.setAttribute('aria-current','location');
+ currentSection=current;
+}
+highlightSection();
+window.addEventListener('scroll',highlightSection,{passive:true});
 let lab=null;
 const modules=[
  ['network','network','Red privada','Private network','Subredes de aplicación y datos, SG, flow logs y endpoints AWS.','Application and data subnets, security groups, flow logs and AWS endpoints.'],
@@ -31,7 +46,7 @@ function renderStars(){
  for(const badge of document.querySelectorAll('[data-github-stars]')){badge.hidden=false;badge.querySelector('[data-github-count]').textContent=formatStarCount(state.snapshot.count,state.locale);const checked=new Intl.DateTimeFormat(state.locale,{dateStyle:'medium',timeStyle:'short'}).format(new Date(state.snapshot.checkedAt));badge.title=(state.locale==='es'?'Comprobado: ':'Checked: ')+checked;badge.closest('a').setAttribute('aria-label',`GitHub · ${state.snapshot.count} ${state.locale==='es'?'estrellas':'stars'}`);}
 }
 const diagram=createDiagram({container:$('architecture-map'),locale:state.locale,onSelect:node=>{$('node-kind').textContent=node.env?node.env.toUpperCase():(state.locale==='es'?'Compartido':'Shared');$('node-title').textContent=node.title;$('node-description').textContent=node.description;$('node-access').textContent=node.access;$('node-module').textContent='modules/'+node.module;$('node-source').href='docs/modules/'+node.module+'.html';}});
-const heroArchitecture=createHeroArchitecture({locale:state.locale,onExplore:selected=>{
+const heroArchitecture=createHeroArchitecture({locale:state.locale,dictionaries:state.dictionaries,onExplore:selected=>{
  for(const button of document.querySelectorAll('[data-diagram]'))button.setAttribute('aria-pressed',String(button.dataset.diagram==='overview'));
  const environment=/^(dev|prod)-/.exec(selected)?.[1]||'all';
  for(const button of document.querySelectorAll('[data-environment]'))button.setAttribute('aria-pressed',String(button.dataset.environment===environment));
@@ -44,6 +59,7 @@ function applyLanguage(locale){
  if(!['es','en'].includes(locale)||!state.dictionaries[locale])return;state.locale=locale;document.documentElement.lang=locale;
  for(const element of document.querySelectorAll('[data-i18n]')){const text=state.dictionaries[locale][element.dataset.i18n];if(text)element.textContent=text;}
  for(const button of document.querySelectorAll('[data-lang]'))button.setAttribute('aria-pressed',String(button.dataset.lang===locale));
+ document.querySelector('footer nav').setAttribute('aria-label',locale==='es'?'Enlaces':'Links');
  document.querySelector('.languages').setAttribute('aria-label',locale==='es'?'Idioma':'Language');
  document.querySelector('.main-nav').setAttribute('aria-label',locale==='es'?'Navegación':'Navigation');
  $('copy-config').setAttribute('aria-label',state.dictionaries[locale]['start.copy']);
