@@ -23,17 +23,17 @@
     "setup:web": "npm ci --prefix apps/web --ignore-scripts --no-audit --no-fund"
   },
   "dependencies": {
-    "@aws-sdk/client-lambda": "3.1189.0",
-    "@aws-sdk/client-secrets-manager": "3.1189.0",
-    "@aws-sdk/client-sqs": "3.1189.0",
-    "@aws-sdk/credential-providers": "3.1189.0",
-    "@aws-sdk/rds-signer": "3.1189.0",
+    "@aws-sdk/client-lambda": "3.1193.0",
+    "@aws-sdk/client-secrets-manager": "3.1193.0",
+    "@aws-sdk/client-sqs": "3.1193.0",
+    "@aws-sdk/credential-providers": "3.1193.0",
+    "@aws-sdk/rds-signer": "3.1193.0",
     "aws-jwt-verify": "5.2.1",
-    "mongodb": "7.10.0",
-    "mysql2": "3.26.6",
+    "mongodb": "7.10.1",
+    "mysql2": "3.27.0",
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   }
 }
