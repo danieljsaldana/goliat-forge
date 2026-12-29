@@ -11,6 +11,9 @@
 | Refresh public GitHub stars | Daily or manual | Public metadata only on github-stats/stars.json; no Pages rebuild |
 | CodeQL | PR, main and weekly | JavaScript, Python and workflow security analysis |
 | Dependabot | Weekly | SDK, Next/React, Terraform, Docker and Actions update proposals |
+| Merge validated Dependabot updates | After Validate product or CodeQL | Merges patches and minor updates when both checks pass on the same signed commit |
+
+When `update-type` is missing, a read-only job compares the PR and `main` versions of each `package-lock.json`. Major and ambiguous changes require manual review. Use `no-automerge` to hold a PR or `DEPENDABOT_AUTO_MERGE=false` to pause automatic merges.
 
 Actions are pinned by SHA, runners use ubuntu-24.04 and checkouts do not persist credentials. PRs receive no AWS keys. SQL integration uses a disposable database and test credentials, never the AWS account.
 
